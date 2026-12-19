@@ -1,0 +1,38 @@
+services:
+  x-tools:
+    build: .
+    container_name: x-tools-workstation
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3100
+      XTOOLS_DATA_DIR: /app/data
+      XTOOLS_DIST_DIR: /app/dist
+    ports:
+      - "${XTOOLS_BIND_HOST:-127.0.0.1}:${XTOOLS_PORT:-3100}:3100"
+    volumes:
+      - ./data:/app/data
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: x-tools-caddy
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - x-tools
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      XTOOLS_DOMAIN: ${XTOOLS_DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -2,11 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Building2,
   CheckCircle2,
+  Copy,
   Download,
   HardDriveDownload,
   History,
   KeyRound,
   Plus,
+  Puzzle,
+  RefreshCw,
   RotateCcw,
   Trash2,
   Upload,
@@ -120,6 +123,89 @@ export const SettingsPage: React.FC<Props> = ({ onDataRestored }) => {
           <button onClick={() => setMsg('')} className="text-blue-500 text-xs">关闭</button>
         </div>
       )}
+
+      {/* 0. 浏览器扩展联动（PCB人才网低风险提效助手） */}
+      <div className="bg-white rounded-xl border border-emerald-200 p-5 shadow-sm space-y-3">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-2 font-semibold text-slate-900">
+            <Puzzle className="w-5 h-5 text-emerald-600" />
+            PCB 人才网浏览器提效助手（纯本地联动 · 零爬虫请求）
+          </div>
+          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-medium border border-emerald-200">
+            Bridge API 已就绪
+          </span>
+        </div>
+        <p className="text-xs text-slate-600 leading-relaxed">
+          在 Chrome / Edge 扩展管理页开启「开发者模式」→「加载已解压的扩展程序」，选择目录：
+          <code className="mx-1 px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">{settings.extension_dir}</code>
+          ，然后粘贴下方本机联动密钥即可在 PCB 人才网实现：列表页无感查重、大厂高亮、看电话前 1 秒 10 维度打分、下载简历自动归档入库。
+        </p>
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <div className="flex-1 min-w-[260px] flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs">
+            <span className="text-slate-500 shrink-0">本机联动密钥 (Bridge Token):</span>
+            <code className="font-mono text-slate-800 select-all truncate">{settings.bridge_token}</code>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard?.writeText(settings.bridge_token || '');
+              showToast('已复制 Bridge Token 到剪贴板', 'success');
+            }}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700"
+          >
+            <Copy className="w-3.5 h-3.5" /> 复制密钥
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              if (!confirm('重置密钥后，旧密钥将立即失效，需重新粘贴到浏览器插件中。确定重置吗？')) return;
+              const r = await api.rotateBridgeToken();
+              setSettings({ ...settings, bridge_token: r.bridge_token });
+              showToast('已生成新的 Bridge Token', 'success');
+            }}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-medium hover:bg-slate-50"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> 重置密钥
+          </button>
+        </div>
+
+        <label className="flex items-center gap-2 text-xs text-slate-700 pt-1 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={Boolean(settings.bridge_auto_archive_downloads)}
+            onChange={async (e) => {
+              const checked = e.target.checked;
+              setSettings({ ...settings, bridge_auto_archive_downloads: checked });
+              await api.saveSettings({ bridge_auto_archive_downloads: checked });
+              showToast(checked ? '已开启下载简历自动归档入库' : '已关闭下载自动归档', 'info');
+            }}
+            className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+          />
+          <span>在 PCB 人才网点击「下载简历」后，自动将原件归档至 <code>data/uploads/</code> 并智能查重入库</span>
+        </label>
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <span className="text-xs text-slate-500 shrink-0">额外规范命名归档目录:</span>
+          <input
+            type="text"
+            value={settings.bridge_archive_dir || ''}
+            onChange={(e) => setSettings({ ...settings, bridge_archive_dir: e.target.value })}
+            placeholder="例如：E:\Administrator\Documents（留空则仅存于 X-TOOLS 内部）"
+            className="flex-1 min-w-[240px] border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono"
+          />
+          <button
+            type="button"
+            onClick={async () => {
+              await api.saveSettings({ bridge_archive_dir: settings.bridge_archive_dir || '' });
+              showToast('已保存简历归档目录', 'success');
+            }}
+            className="px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-700 text-xs font-medium hover:bg-emerald-100"
+          >
+            保存目录
+          </button>
+        </div>
+      </div>
 
       {/* 1. 多设备同步中心 */}
       <div className="bg-white rounded-xl border border-blue-200 p-5 shadow-sm space-y-3">

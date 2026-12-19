@@ -8,6 +8,8 @@ import {
   ExternalLink,
   Eye,
   FileText,
+  Kanban,
+  List,
   Plus,
   Send,
   Sparkles,
@@ -20,6 +22,8 @@ import { api } from '../api/client';
 import { EChartBox } from '../components/EChartBox';
 import { ReviewDrawer } from '../components/ReviewDrawer';
 import { RecommendationModal } from '../components/RecommendationModal';
+import { JobKanbanBoard } from '../components/JobKanbanBoard';
+import { CareerTimeline } from '../components/CareerTimeline';
 import { useToast } from '../components/Toast';
 import {
   ALL_STAGES,
@@ -77,6 +81,7 @@ export const JobsPage: React.FC<Props> = ({ refreshTick, initialJobId, onDataCha
   const [detailApp, setDetailApp] = useState<any | null>(null);
   const [recommendApp, setRecommendApp] = useState<any | null>(null);
   const [reviewCandidateId, setReviewCandidateId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'table' | 'kanban'>('table');
   const [editingJob, setEditingJob] = useState<Partial<Job> | null>(null);
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [selectedCandIds, setSelectedCandIds] = useState<string[]>([]);
@@ -338,25 +343,61 @@ export const JobsPage: React.FC<Props> = ({ refreshTick, initialJobId, onDataCha
                   </div>
                 )}
 
-                {/* 红线展示 */}
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <span className="font-semibold text-rose-700">岗位红线：</span>
-                  {(currentJob.redlines || []).filter((r: any) => r.enabled).length === 0 ? (
-                    <span className="text-slate-400">未设置硬性红线（点击左侧编辑按钮可添加）</span>
-                  ) : (
-                    currentJob.redlines
-                      .filter((r: any) => r.enabled)
-                      .map((r: any) => (
-                        <span key={r.id} className="px-2 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-700">
-                          🚫 {r.label}
-                        </span>
-                      ))
-                  )}
+                {/* 红线展示 + 视图切换 */}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1 border-t border-slate-100">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-rose-700">岗位红线：</span>
+                    {(currentJob.redlines || []).filter((r: any) => r.enabled).length === 0 ? (
+                      <span className="text-slate-400">未设置硬性红线（点击左侧编辑按钮可添加）</span>
+                    ) : (
+                      currentJob.redlines
+                        .filter((r: any) => r.enabled)
+                        .map((r: any) => (
+                          <span key={r.id} className="px-2 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-700">
+                            🚫 {r.label}
+                          </span>
+                        ))
+                    )}
+                  </div>
+
+                  {/* 列表视图 ↔ 拖拽看板视图切换 */}
+                  <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('table')}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition ${
+                        viewMode === 'table' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      <List className="w-3.5 h-3.5" /> 排行列表
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('kanban')}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition ${
+                        viewMode === 'kanban' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      <Kanban className="w-3.5 h-3.5" /> 拖拽看板
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              {/* 候选人适配排行表 */}
-              <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm">
+              {/* 候选人适配排行表 或 拖拽式 Kanban 看板 */}
+              {viewMode === 'kanban' ? (
+                <JobKanbanBoard
+                  applications={applications}
+                  onStageChange={(appId, nextStage) => {
+                    handleAppPatch(appId, { stage: nextStage });
+                    showToast(`已拖拽推进至「${nextStage}」（已自动同步面试台账）`, 'success');
+                  }}
+                  onOpenReview={(cid) => setReviewCandidateId(cid)}
+                  onOpenDetail={(app) => setDetailApp(app)}
+                  onOpenRecommend={(app) => setRecommendApp(app)}
+                />
+              ) : (
+                <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                     <tr>
@@ -559,7 +600,8 @@ export const JobsPage: React.FC<Props> = ({ refreshTick, initialJobId, onDataCha
                     )}
                   </tbody>
                 </table>
-              </div>
+                </div>
+              )}
             </>
           ) : (
             <div className="bg-white rounded-xl border p-12 text-center text-slate-400">请选择或新建一个岗位</div>
@@ -663,6 +705,9 @@ export const JobsPage: React.FC<Props> = ({ refreshTick, initialJobId, onDataCha
                 ))}
               </div>
             </div>
+
+            {/* 职业轨迹可视化时间轴（一目了然看对标厂、跳槽频率与空档期） */}
+            <CareerTimeline workExperience={detailApp.candidate_work_experience || []} />
 
             {/* 亮点与风险 */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">

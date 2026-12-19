@@ -38,10 +38,15 @@ export async function runLocalOcr(imagePath: string): Promise<OcrResult> {
 
   try {
     const ocr = await getOcrEngine();
+    const rawResult: any = await ocr.detect(imagePath);
     const lines: Array<{ text: string; mean?: number; score?: number; box?: number[][] }> =
-      await ocr.detect(imagePath);
+      Array.isArray(rawResult)
+        ? rawResult
+        : Array.isArray(rawResult?.texts)
+          ? rawResult.texts
+          : [];
 
-    if (!Array.isArray(lines) || lines.length === 0) {
+    if (lines.length === 0) {
       return { text: '', confidence: 0, engine: 'paddle-onnx', warning: '未识别到文字，请人工复核原图' };
     }
 

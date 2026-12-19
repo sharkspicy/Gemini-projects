@@ -1,0 +1,16 @@
+node_modules/
+dist/
+dist-server/
+data/
+X-TOOLS-Portable/
+release/
+.git/
+.env
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+*.zip
+*.log
+start.bat

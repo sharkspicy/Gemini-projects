@@ -1,0 +1,11 @@
+{$XTOOLS_DOMAIN} {
+    encode gzip zstd
+
+    request_body {
+        max_size 500MB
+    }
+
+    reverse_proxy x-tools:3100 {
+        flush_interval -1
+    }
+}

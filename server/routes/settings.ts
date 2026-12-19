@@ -10,9 +10,11 @@ import {
   createAutoSnapshot,
   DATA_DIR,
   getDb,
+  getOrCreateBridgeToken,
   getSetting,
   listSnapshots,
   restoreSnapshot,
+  rotateBridgeToken,
   safeJsonParse,
   setSetting,
   UPLOADS_DIR,
@@ -36,6 +38,12 @@ router.get('/', (_req, res) => {
       default_city: getSetting('default_city', '深圳'),
       custom_departments: safeJsonParse<string[]>(getSetting('custom_departments', ''), DEFAULT_DEPARTMENTS),
       custom_certificates: safeJsonParse<string[]>(getSetting('custom_certificates', ''), COMMON_CERTIFICATES),
+      bridge_token: getOrCreateBridgeToken(),
+      bridge_auto_archive_downloads: getSetting('bridge_auto_archive_downloads', 'true') === 'true',
+      bridge_archive_dir: getSetting('bridge_archive_dir', 'E:\\Administrator\\Documents'),
+      extension_dir: process.env.XTOOLS_EXTENSION_DIR
+        ? path.resolve(process.env.XTOOLS_EXTENSION_DIR)
+        : path.resolve(process.cwd(), 'extension'),
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -56,6 +64,12 @@ router.put('/', (req, res) => {
     if (typeof b.default_city === 'string') setSetting('default_city', b.default_city.trim());
     if (Array.isArray(b.custom_departments)) setSetting('custom_departments', JSON.stringify(b.custom_departments));
     if (Array.isArray(b.custom_certificates)) setSetting('custom_certificates', JSON.stringify(b.custom_certificates));
+    if (typeof b.bridge_auto_archive_downloads === 'boolean') {
+      setSetting('bridge_auto_archive_downloads', b.bridge_auto_archive_downloads ? 'true' : 'false');
+    }
+    if (typeof b.bridge_archive_dir === 'string') {
+      setSetting('bridge_archive_dir', b.bridge_archive_dir.trim());
+    }
     res.json({ success: true });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -224,6 +238,16 @@ router.post('/snapshots/restore', (req, res) => {
     res.json({ success: true, message: `已成功回滚至快照「${fileName}」！` });
   } catch (err: any) {
     res.status(500).json({ error: `快照回滚失败：${err.message}` });
+  }
+});
+
+// 重置浏览器扩展 Bridge Token（立即作废旧密钥）
+router.post('/bridge-token/rotate', (_req, res) => {
+  try {
+    const token = rotateBridgeToken();
+    res.json({ bridge_token: token });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
   }
 });
 

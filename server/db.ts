@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
@@ -8,7 +9,9 @@ import {
   COMMON_CERTIFICATES,
 } from '../shared/types.js';
 
-export const DATA_DIR = path.resolve(process.cwd(), 'data');
+export const DATA_DIR = process.env.XTOOLS_DATA_DIR
+  ? path.resolve(process.env.XTOOLS_DATA_DIR)
+  : path.resolve(process.cwd(), 'data');
 export const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 export const BACKUPS_DIR = path.join(DATA_DIR, 'backups');
 export const DB_PATH = path.join(DATA_DIR, 'workstation.db');
@@ -209,6 +212,22 @@ function initSchema(db: DatabaseSync): void {
     db.exec("ALTER TABLE hiring_records ADD COLUMN candidate_id TEXT DEFAULT '';");
   }
   db.exec('CREATE INDEX IF NOT EXISTS idx_hr_app_id ON hiring_records(application_id);');
+
+  // 轻量平滑迁移：为 candidates 增加浏览器扩展联动字段（外部简历ID、来源URL、联系方式解锁状态、文件哈希）
+  const candCols = (db.prepare('PRAGMA table_info(candidates)').all() as Array<{ name: string }>).map((c) => c.name);
+  if (!candCols.includes('external_resume_id')) {
+    db.exec("ALTER TABLE candidates ADD COLUMN external_resume_id TEXT DEFAULT '';");
+  }
+  if (!candCols.includes('source_url')) {
+    db.exec("ALTER TABLE candidates ADD COLUMN source_url TEXT DEFAULT '';");
+  }
+  if (!candCols.includes('contact_unlocked')) {
+    db.exec('ALTER TABLE candidates ADD COLUMN contact_unlocked INTEGER DEFAULT 0;');
+  }
+  if (!candCols.includes('file_hash')) {
+    db.exec("ALTER TABLE candidates ADD COLUMN file_hash TEXT DEFAULT '';");
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_candidates_ext_id ON candidates(external_resume_id);');
 
   seedDefaults(db);
 }
@@ -466,5 +485,22 @@ export function restoreSnapshot(fileName: string): void {
   }
   fs.copyFileSync(src, DB_PATH);
   getDb();
+}
+
+/**
+ * 获取或自动生成本地浏览器扩展 Bridge Token（32位随机十六进制，仅保存在本机 SQLite）
+ */
+export function getOrCreateBridgeToken(): string {
+  const existing = getSetting('bridge_token', '');
+  if (existing && existing.length >= 16) return existing;
+  const token = crypto.randomBytes(16).toString('hex');
+  setSetting('bridge_token', token);
+  return token;
+}
+
+export function rotateBridgeToken(): string {
+  const token = crypto.randomBytes(16).toString('hex');
+  setSetting('bridge_token', token);
+  return token;
 }
 

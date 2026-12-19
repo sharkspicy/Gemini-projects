@@ -46,6 +46,7 @@ const LIST_COLUMNS = `
   review_status, verified_fields, missing_fields,
   is_blacklisted, blacklist_reason,
   file_name, file_path, file_type, parse_method, ocr_confidence, notes,
+  external_resume_id, source_url, contact_unlocked,
   created_at, updated_at
 `;
 
@@ -104,6 +105,9 @@ export function rowToCandidate(row: Record<string, any>): Candidate {
     ocr_confidence: row.ocr_confidence ?? null,
     raw_text: row.raw_text || '',
     notes: row.notes || '',
+    external_resume_id: row.external_resume_id || '',
+    source_url: row.source_url || '',
+    contact_unlocked: row.contact_unlocked === 1 || Boolean(row.phone),
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -267,7 +271,7 @@ interface IngestResult {
 /**
  * 核心入库流水线：解析 + 历史面评碰撞预警 + 查重智能合并（保留人工锁与历史跟进）
  */
-async function ingestSingleResumeFile(opts: {
+export async function ingestSingleResumeFile(opts: {
   absFilePath: string;
   relFilePath: string;
   originalName: string;
@@ -930,7 +934,7 @@ export function applyCandidatePatch(id: string, patch: Partial<Candidate>): void
     'work_experience', 'education_history', 'stability_info',
     'verified_fields', 'missing_fields',
   ]);
-  const boolFields = new Set(['is_full_time', 'is_blacklisted']);
+  const boolFields = new Set(['is_full_time', 'is_blacklisted', 'contact_unlocked']);
   const allowedFields = new Set([
     'name', 'gender', 'age', 'phone', 'wechat', 'email', 'hometown', 'current_city', 'target_city',
     'accept_relocation_shift', 'source_platform', 'job_status', 'earliest_start', 'leave_reason',
@@ -940,6 +944,7 @@ export function applyCandidatePatch(id: string, patch: Partial<Candidate>): void
     'work_experience', 'education_history', 'stability_info',
     'review_status', 'verified_fields', 'missing_fields',
     'is_blacklisted', 'blacklist_reason', 'parse_method', 'notes',
+    'external_resume_id', 'source_url', 'contact_unlocked',
   ]);
 
   const sets: string[] = [];

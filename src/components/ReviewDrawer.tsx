@@ -15,6 +15,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { CareerTimeline } from './CareerTimeline';
 import type { Candidate, WorkExperience } from '../../shared/types';
 import {
   COMMON_CERTIFICATES,
@@ -606,8 +607,11 @@ export const ReviewDrawer: React.FC<Props> = ({
                     }
                   >
                     {form.stability_info?.note && (
-                      <div className="text-xs text-slate-600 bg-slate-50 p-2 rounded mb-2">{form.stability_info.note}</div>
+                      <div className="text-xs text-slate-600 bg-slate-50 p-2 rounded mb-2.5">{form.stability_info.note}</div>
                     )}
+                    <div className="mb-3">
+                      <CareerTimeline workExperience={form.work_experience || []} />
+                    </div>
                     <div className="space-y-2">
                       {(form.work_experience || []).map((w, idx) => (
                         <div key={idx} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/50 space-y-2">

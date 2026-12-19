@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { createAutoSnapshot, getDb, UPLOADS_DIR } from '../db.js';
 import { buildHiringRecordsWorkbook, parseHiringExcel } from '../services/excel.js';
 import { rowToCandidate, getAllBenchmarks } from './candidates.js';
+import { generateWeeklyReportWithDeepSeek } from '../services/deepseek.js';
 
 const router = Router();
 
@@ -16,6 +17,10 @@ const excelUpload = multer({
 
 function getDateCutoff(dateRange?: string): string | null {
   const now = new Date();
+  if (dateRange === '7d') {
+    const d = new Date(now.getTime() - 7 * 86400 * 1000);
+    return d.toISOString().slice(0, 10);
+  }
   if (dateRange === '30d') {
     const d = new Date(now.getTime() - 30 * 86400 * 1000);
     return d.toISOString().slice(0, 10);
@@ -277,8 +282,11 @@ router.get('/summary', (req, res) => {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([month, count]) => ({ month, count }));
 
-    // ===== 7. 近期跟进提醒 =====
-    const today = new Date().toISOString().slice(0, 10);
+    // ===== 7. 近期跟进提醒 & 今日行动指挥条 (Action Center) =====
+    const nowMs = Date.now();
+    const today = new Date(nowMs).toISOString().slice(0, 10);
+    const tomorrow = new Date(nowMs + 86400 * 1000).toISOString().slice(0, 10);
+
     const reminders = db
       .prepare(`
         SELECT a.id, a.candidate_id, a.job_id, a.stage, a.next_followup_date,
@@ -291,6 +299,179 @@ router.get('/summary', (req, res) => {
         LIMIT 10
       `)
       .all(today);
+
+    const candById = new Map(allCandidates.map((c) => [c.id, c]));
+
+    // 7.1 今日/明日待面试
+    const todayInterviews = [
+      ...allApplications
+        .filter((a) => a.interview_date && a.interview_date >= today && a.interview_date <= tomorrow)
+        .map((a) => ({
+          id: a.id,
+          candidate_id: a.candidate_id,
+          candidate_name: candById.get(a.candidate_id)?.name || '候选人',
+          job_id: a.job_id,
+          job_title: jobMap.get(a.job_id)?.title || '',
+          stage: a.stage,
+          date: a.interview_date,
+        })),
+      ...allHiringRecords
+        .filter((r) => !r.application_id && r.interview_date && r.interview_date >= today && r.interview_date <= tomorrow)
+        .map((r) => ({
+          id: r.id,
+          candidate_id: r.candidate_id || null,
+          candidate_name: r.candidate_name,
+          job_id: null,
+          job_title: `${r.department}-${r.position}`,
+          stage: r.result || '初试',
+          date: r.interview_date,
+        })),
+    ];
+
+    // 7.2 超 5 天无进展卡顿人选
+    const activeMidStages = new Set(['已推业务', '已邀约', '初试', '复试', '终试/谈薪']);
+    const stalledApps = allApplications
+      .filter((a) => activeMidStages.has(a.stage))
+      .map((a) => {
+        const updatedMs = Date.parse(a.updated_at || a.created_at || '') || nowMs;
+        const days = Math.floor((nowMs - updatedMs) / 86400000);
+        return {
+          id: a.id,
+          candidate_id: a.candidate_id,
+          candidate_name: candById.get(a.candidate_id)?.name || '候选人',
+          job_id: a.job_id,
+          job_title: jobMap.get(a.job_id)?.title || '',
+          stage: a.stage,
+          stalled_days: days,
+        };
+      })
+      .filter((x) => x.stalled_days >= 5)
+      .sort((a, b) => b.stalled_days - a.stalled_days)
+      .slice(0, 15);
+
+    // 7.3 在招岗位 HC 达成进度与健康度
+    const jobHealth = openJobs.map((j) => {
+      const jApps = allApplications.filter((a) => a.job_id === j.id);
+      const interviewing = jApps.filter((a) => ['已邀约', '初试', '复试', '终试/谈薪'].includes(a.stage)).length;
+      const offered = jApps.filter((a) => ['已发Offer', '待入职'].includes(a.stage)).length;
+      const onboarded = jApps.filter((a) => ['已入职', '已过试用期'].includes(a.stage)).length;
+      const scores = jApps.map((a) => a.match_score).filter((s): s is number => typeof s === 'number');
+      const avgScore = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
+      const openDays = Math.max(1, Math.floor((nowMs - (Date.parse(j.created_at || '') || nowMs)) / 86400000));
+      const hc = j.headcount || 1;
+      let health: 'healthy' | 'narrow' | 'urgent' = 'healthy';
+      if (onboarded >= hc) health = 'healthy';
+      else if ((openDays >= 14 && interviewing + offered === 0) || jApps.length === 0) health = 'urgent';
+      else if (interviewing + offered < hc) health = 'narrow';
+
+      return {
+        id: j.id,
+        title: j.title,
+        department: j.department,
+        level: j.level,
+        headcount: hc,
+        open_days: openDays,
+        total_apps: jApps.length,
+        interviewing,
+        offered,
+        onboarded,
+        avg_score: avgScore,
+        health,
+      };
+    });
+
+    const urgentJobs = jobHealth.filter((j) => j.health === 'urgent');
+
+    // 7.4 渠道质量 ROI 对比（数量 + 对标大厂占比 + 平均适配分 + 面试/录用转化）
+    const channelMap: Record<
+      string,
+      { source: string; count: number; benchmarkCount: number; scores: number[]; interviews: number; offers: number }
+    > = {};
+    for (const c of candidates) {
+      const src = c.source_platform || '其他';
+      if (!channelMap[src]) {
+        channelMap[src] = { source: src, count: 0, benchmarkCount: 0, scores: [], interviews: 0, offers: 0 };
+      }
+      channelMap[src].count++;
+      if (candMeta.get(c.id)?.isBenchmark) channelMap[src].benchmarkCount++;
+    }
+    for (const a of applications) {
+      const c = candById.get(a.candidate_id);
+      if (!c) continue;
+      const src = c.source_platform || '其他';
+      if (!channelMap[src]) continue;
+      if (typeof a.match_score === 'number') channelMap[src].scores.push(a.match_score);
+      const b = normalizeStageBucket(a.stage);
+      if (['初试', '复试', '录用', '入职'].includes(b)) channelMap[src].interviews++;
+      if (['录用', '入职'].includes(b)) channelMap[src].offers++;
+    }
+    const channelRoi = Object.values(channelMap)
+      .map((item) => ({
+        source: item.source,
+        count: item.count,
+        benchmarkRate: item.count > 0 ? Math.round((item.benchmarkCount / item.count) * 100) : 0,
+        avgScore:
+          item.scores.length > 0
+            ? Math.round(item.scores.reduce((s, v) => s + v, 0) / item.scores.length)
+            : 0,
+        interviews: item.interviews,
+        offers: item.offers,
+        interviewRate: item.count > 0 ? Math.round((item.interviews / item.count) * 100) : 0,
+      }))
+      .sort((a, b) => b.count - a.count);
+
+    // 7.5 市场期望薪资水位 vs 岗位预算对标
+    const salaryBenchmark = openJobs
+      .filter((j) => j.salary_min || j.salary_max)
+      .map((j) => {
+        const linkedCands = allApplications
+          .filter((a) => a.job_id === j.id)
+          .map((a) => candById.get(a.candidate_id))
+          .filter(Boolean) as any[];
+        const samplePool = linkedCands.length > 0 ? linkedCands : candidates;
+        const salaries = samplePool
+          .map((c) => {
+            if (c.expected_salary_min && c.expected_salary_max) {
+              return Math.round(((c.expected_salary_min + c.expected_salary_max) / 2) * 10) / 10;
+            }
+            return c.expected_salary_min || c.expected_salary_max || null;
+          })
+          .filter((v): v is number => typeof v === 'number' && v > 0 && v < 200)
+          .sort((a, b) => a - b);
+
+        const marketMin = salaries.length > 0 ? salaries[0] : null;
+        const marketMax = salaries.length > 0 ? salaries[salaries.length - 1] : null;
+        const marketMedian =
+          salaries.length > 0 ? salaries[Math.floor(salaries.length / 2)] : null;
+        const budgetMax = j.salary_max ?? j.salary_min ?? 0;
+
+        return {
+          jobId: j.id,
+          jobTitle: j.title,
+          department: j.department,
+          budgetMin: j.salary_min ?? 0,
+          budgetMax,
+          marketMin,
+          marketMedian,
+          marketMax,
+          sampleCount: salaries.length,
+          overBudget: Boolean(marketMedian && budgetMax && marketMedian > budgetMax),
+        };
+      });
+
+    // 7.6 人才画像多维统计（学历 / 年龄段 / 意向城市 / 籍贯 Top 10）
+    const ageGroupDist = countBy(candidates, (c) => {
+      if (!c.age) return '未知';
+      if (c.age < 25) return '25岁以下';
+      if (c.age <= 30) return '25~30岁';
+      if (c.age <= 35) return '31~35岁';
+      if (c.age <= 40) return '36~40岁';
+      return '40岁以上';
+    });
+    const cityDist = countBy(candidates, (c) => c.target_city || c.current_city || '未知').slice(0, 10);
+    const hometownDist = countBy(candidates, (c) => c.hometown || '未知')
+      .filter((x) => x.name !== '未知')
+      .slice(0, 10);
 
     // ===== 8. 附带轻量化下钻明细（用于右侧 DrilldownDrawer 零延迟展示） =====
     const drilldownCandidates = candidates.slice(0, 80).map((c) => ({
@@ -337,6 +518,21 @@ router.get('/summary', (req, res) => {
       lossDist,
       monthlyTrend,
       reminders,
+      actionCenter: {
+        todayInterviews,
+        stalledApps,
+        urgentJobs,
+        pendingReviewCount,
+      },
+      jobHealth,
+      channelRoi,
+      salaryBenchmark,
+      profileStats: {
+        education: educationDist,
+        ageGroups: ageGroupDist,
+        cities: cityDist,
+        hometowns: hometownDist,
+      },
       availableDepartments,
       availableSources,
       drilldown: {
@@ -346,6 +542,19 @@ router.get('/summary', (req, res) => {
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// DeepSeek 一键润色招聘周报 / 月报
+router.post('/report-ai', async (req, res) => {
+  try {
+    const { draft, period_label } = req.body || {};
+    if (!draft?.trim()) return res.status(400).json({ error: '汇报草稿不能为空' });
+    const text = await generateWeeklyReportWithDeepSeek(draft, period_label || '本周');
+    if (!text) return res.status(400).json({ error: '未配置 DeepSeek API Key，请直接使用本地结构化周报或前往设置页配置 Key。' });
+    res.json({ report: text });
+  } catch (err: any) {
+    res.status(500).json({ error: `DeepSeek 生成失败：${err.message}` });
   }
 });
 

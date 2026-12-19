@@ -4,6 +4,7 @@ import {
   Briefcase,
   Database,
   FileUser,
+  LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
@@ -11,6 +12,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { api } from './api/client';
+import { LoginGate } from './components/LoginGate';
 import { ToastProvider } from './components/Toast';
 import { DashboardPage } from './pages/DashboardPage';
 import { CandidatesPage } from './pages/CandidatesPage';
@@ -28,6 +30,10 @@ interface PoolHandoffFilters {
 }
 
 export default function App() {
+  const [authChecking, setAuthChecking] = useState(true);
+  const [authEnabled, setAuthEnabled] = useState(false);
+  const [authenticated, setAuthenticated] = useState(false);
+
   const [activeTab, setActiveTab] = useState<TabKey>('dashboard');
   const [collapsed, setCollapsed] = useState(false);
   const [pendingReviewCount, setPendingReviewCount] = useState<number>(0);
@@ -36,7 +42,41 @@ export default function App() {
   const [poolFilters, setPoolFilters] = useState<PoolHandoffFilters | undefined>(undefined);
   const [refreshTick, setRefreshTick] = useState(0);
 
+  const checkAuth = async () => {
+    try {
+      const status = await api.getAuthStatus();
+      setAuthEnabled(Boolean(status.auth_enabled));
+      setAuthenticated(Boolean(status.authenticated));
+    } catch {
+      setAuthEnabled(false);
+      setAuthenticated(true);
+    } finally {
+      setAuthChecking(false);
+    }
+  };
+
+  useEffect(() => {
+    checkAuth();
+    const onUnauthorized = () => {
+      setAuthEnabled(true);
+      setAuthenticated(false);
+    };
+    window.addEventListener('xtools:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('xtools:unauthorized', onUnauthorized);
+  }, []);
+
+  const handleLogout = async () => {
+    try {
+      await api.logout();
+    } catch {
+      // ignore logout error
+    } finally {
+      setAuthenticated(false);
+    }
+  };
+
   const loadBadge = async () => {
+    if (!authenticated) return;
     try {
       const data = await api.getDashboard();
       setPendingReviewCount(data.kpi?.pendingReviewCount || 0);
@@ -47,8 +87,10 @@ export default function App() {
   };
 
   useEffect(() => {
-    loadBadge();
-  }, [activeTab, refreshTick]);
+    if (authenticated) {
+      loadBadge();
+    }
+  }, [activeTab, refreshTick, authenticated]);
 
   const navGroups: Array<{
     group: string;
@@ -112,9 +154,28 @@ export default function App() {
     },
   ];
 
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-[#f6f8fb] flex items-center justify-center text-sm text-slate-400">
+        正在校验访问状态...
+      </div>
+    );
+  }
+
+  if (authEnabled && !authenticated) {
+    return (
+      <LoginGate
+        onSuccess={() => {
+          setAuthenticated(true);
+          setRefreshTick((t) => t + 1);
+        }}
+      />
+    );
+  }
+
   return (
     <ToastProvider>
-      <div className="min-h-screen flex bg-[#f6f8fb] text-slate-900">
+      <div className="h-screen overflow-hidden flex bg-[#f6f8fb] text-slate-900">
         {/* 清爽浅色可折叠侧边栏（类飞书 / Ashby 风格） */}
         <aside
           className={`${
@@ -216,6 +277,16 @@ export default function App() {
               <RefreshCw className="w-3.5 h-3.5 shrink-0" />
               {!collapsed && <span>刷新数据</span>}
             </button>
+            {authEnabled && (
+              <button
+                onClick={handleLogout}
+                title="退出登录"
+                className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium transition"
+              >
+                <LogOut className="w-3.5 h-3.5 shrink-0" />
+                {!collapsed && <span>退出登录</span>}
+              </button>
+            )}
           </div>
         </aside>
 
@@ -226,6 +297,10 @@ export default function App() {
               <DashboardPage
                 refreshTick={refreshTick}
                 onJumpToReview={() => setActiveTab('candidates')}
+                onJumpToJob={(jobId) => {
+                  setTargetJobId(jobId);
+                  setActiveTab('jobs');
+                }}
                 onJumpToTalentPool={(f) => {
                   setPoolFilters({ ...f, stamp: Date.now() });
                   setActiveTab('talent_pool');

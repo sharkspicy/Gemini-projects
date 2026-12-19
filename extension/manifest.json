@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "X-TOOLS × PCB人才网 招聘提效助手",
+  "version": "1.0.0",
+  "description": "纯本地、零爬虫请求的个人招聘提效插件：列表页无感查重、PCB大厂高亮、查看电话前1秒10维打分、下载简历自动归档入库 X-TOOLS。",
+  "permissions": [
+    "storage",
+    "downloads"
+  ],
+  "host_permissions": [
+    "https://www.pcbjob.com/*",
+    "http://127.0.0.1:3100/*",
+    "http://localhost:3100/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "X-TOOLS 招聘提效助手"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.pcbjob.com/member/index.php*"
+      ],
+      "js": [
+        "list_panel.js"
+      ],
+      "css": [
+        "panel.css"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://www.pcbjob.com/member/index.php*"
+      ],
+      "js": [
+        "resume_iframe.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ]
+}

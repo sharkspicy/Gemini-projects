@@ -1,6 +1,9 @@
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(url, options);
+  const res = await fetch(url, { credentials: 'same-origin', ...options });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && data?.auth_required) {
+    window.dispatchEvent(new CustomEvent('xtools:unauthorized'));
+  }
   if (!res.ok) {
     throw new Error(data.error || `请求失败 (${res.status})`);
   }
@@ -14,11 +17,15 @@ async function postSse(
 ): Promise<void> {
   const res = await fetch(url, {
     method: 'POST',
+    credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
+    if (res.status === 401 && err?.auth_required) {
+      window.dispatchEvent(new CustomEvent('xtools:unauthorized'));
+    }
     throw new Error(err.error || `请求失败 (${res.status})`);
   }
   const reader = res.body?.getReader();
@@ -45,6 +52,16 @@ async function postSse(
 }
 
 export const api = {
+  // Auth
+  getAuthStatus: () => request<{ auth_enabled: boolean; authenticated: boolean }>('/api/auth/status'),
+  login: (password: string) =>
+    request<{ ok: boolean; auth_enabled: boolean }>('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    }),
+  logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+
   // Dashboard & Hiring Records
   getDashboard: (params?: Record<string, string>) => {
     const clean: Record<string, string> = {};
@@ -74,6 +91,12 @@ export const api = {
   syncHiringToPool: () =>
     request<{ created: number; skipped: number; total: number }>('/api/dashboard/hiring-records/sync-to-pool', {
       method: 'POST',
+    }),
+  generateWeeklyReportAi: (draft: string, periodLabel: string) =>
+    request<{ report: string }>('/api/dashboard/report-ai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ draft, period_label: periodLabel }),
     }),
   addHiringRecord: (body: any) =>
     request('/api/dashboard/hiring-records', {
@@ -224,5 +247,9 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ file_name: fileName }),
+    }),
+  rotateBridgeToken: () =>
+    request<{ bridge_token: string }>('/api/settings/bridge-token/rotate', {
+      method: 'POST',
     }),
 };

@@ -211,6 +211,9 @@ export interface Candidate {
   ocr_confidence: number | null;
   raw_text: string;
   notes: string;
+  external_resume_id?: string;
+  source_url?: string;
+  contact_unlocked?: boolean;
   created_at: string;
   updated_at: string;
 }

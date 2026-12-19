@@ -1,5 +1,8 @@
 node_modules/
 dist/
+dist-server/
+X-TOOLS-Portable/
+release/
 data/
 .env
 .env.*

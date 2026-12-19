@@ -183,3 +183,25 @@ export async function generateRecommendationWithDeepSeek(
   return resp.choices[0]?.message?.content?.trim() || null;
 }
 
+/**
+ * 使用 DeepSeek 将本地生成的招聘统计数据润色为管理层周报/月报
+ */
+export async function generateWeeklyReportWithDeepSeek(
+  draftReport: string,
+  periodLabel: string
+): Promise<string | null> {
+  const ds = getDeepSeekClient();
+  if (!ds) return null;
+
+  const prompt = `你是资深制造业/PCB行业招聘负责人。请将以下统计草稿润色成一份直接发给老板/HRD的【${periodLabel}招聘工作汇报】（微信/飞书可直接复制的纯文本排版，条理清晰、数据严谨、重点突出卡点与下阶段行动计划，350~550字，绝对不要编造草稿中没有的数字）：
+
+${draftReport}`;
+
+  const resp = await ds.client.chat.completions.create({
+    model: ds.model,
+    temperature: 0.3,
+    messages: [{ role: 'user', content: prompt }],
+  });
+  return resp.choices[0]?.message?.content?.trim() || null;
+}
+

@@ -8,6 +8,8 @@
     "dev:server": "tsx watch server/index.ts",
     "dev:client": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:server": "tsc -p tsconfig.server.json",
+    "pack:portable": "npm run build && npm run build:server && node scripts/build-portable.mjs",
     "start": "tsx server/index.ts"
   },
   "dependencies": {

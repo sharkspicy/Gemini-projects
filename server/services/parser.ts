@@ -76,15 +76,60 @@ export async function extractTextFromFile(filePath: string, fileName: string): P
   }
 
   if (ext === '.doc') {
-    // 传统 .doc 二进制格式做简单可读字符提取兜底，并提示转存 .docx/.pdf
+    // 许多国内招聘网站（含 PHPYun/PCB人才网）导出的 .doc 实际是 HTML/MHTML 封装，优先检测并清洗 HTML 标签
     const buf = fs.readFileSync(filePath);
-    const decoded = buf.toString('utf8').replace(/[^\u4e00-\u9fa5a-zA-Z0-9\s.,:;@\-_/()（）【】+]/g, ' ');
+    const utf8Text = buf.toString('utf8');
+    if (/<html|<body|<table|<div/i.test(utf8Text.slice(0, 2000))) {
+      const stripped = utf8Text
+        .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+        .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+        .replace(/<\/(p|div|tr|li|h[1-6]|br)>/gi, '\n')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<td[^>]*>/gi, ' ')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/[ \t]+/g, ' ')
+        .replace(/\n\s*\n+/g, '\n')
+        .trim();
+      return {
+        rawText: stripped.slice(0, 15000),
+        fileType: 'docx',
+        parseMethod: 'html-doc-rule',
+        ocrConfidence: null,
+      };
+    }
+    // 传统 .doc 二进制格式做简单可读字符提取兜底，并提示转存 .docx/.pdf
+    const decoded = utf8Text.replace(/[^\u4e00-\u9fa5a-zA-Z0-9\s.,:;@\-_/()（）【】+]/g, ' ');
     return {
       rawText: decoded.replace(/\s{3,}/g, '\n').trim().slice(0, 8000),
       fileType: 'docx',
       parseMethod: 'doc-fallback',
       ocrConfidence: 0.3,
       warning: '检测到旧版 .doc 格式，建议另存为 .docx 或 .pdf 以获得更高准确率，请人工复核。',
+    };
+  }
+
+  if (ext === '.html' || ext === '.htm') {
+    const html = fs.readFileSync(filePath, 'utf8');
+    const stripped = html
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<\/(p|div|tr|li|h[1-6]|br)>/gi, '\n')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<td[^>]*>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/[ \t]+/g, ' ')
+      .replace(/\n\s*\n+/g, '\n')
+      .trim();
+    return {
+      rawText: stripped.slice(0, 15000),
+      fileType: 'unknown',
+      parseMethod: 'html-rule',
+      ocrConfidence: null,
     };
   }
 
