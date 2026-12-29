@@ -21,6 +21,7 @@ import {
 } from '../db.js';
 import { COMMON_CERTIFICATES, DEFAULT_DEPARTMENTS } from '../../shared/types.js';
 import { getDeepSeekClient } from '../services/deepseek.js';
+import { isDemoMode } from '../middleware/demo.js';
 
 const router = Router();
 const zipUpload = multer({ dest: path.join(DATA_DIR, 'tmp_restore'), limits: { fileSize: 500 * 1024 * 1024 } });
@@ -28,22 +29,26 @@ const zipUpload = multer({ dest: path.join(DATA_DIR, 'tmp_restore'), limits: { f
 // 获取系统设置（脱敏展示 API Key 状态）
 router.get('/', (_req, res) => {
   try {
-    const apiKey = getSetting('deepseek_api_key', '');
+    const demo = isDemoMode();
+    const apiKey = demo ? '' : getSetting('deepseek_api_key', '');
     res.json({
       deepseek_api_key_set: Boolean(apiKey),
       deepseek_api_key_masked: apiKey ? `${apiKey.slice(0, 5)}****${apiKey.slice(-4)}` : '',
       deepseek_base_url: getSetting('deepseek_base_url', 'https://api.deepseek.com'),
       deepseek_model: getSetting('deepseek_model', 'deepseek-chat'),
-      default_recruiter: getSetting('default_recruiter', '我'),
+      default_recruiter: demo ? '演示招聘顾问' : getSetting('default_recruiter', '我'),
       default_city: getSetting('default_city', '深圳'),
       custom_departments: safeJsonParse<string[]>(getSetting('custom_departments', ''), DEFAULT_DEPARTMENTS),
       custom_certificates: safeJsonParse<string[]>(getSetting('custom_certificates', ''), COMMON_CERTIFICATES),
-      bridge_token: getOrCreateBridgeToken(),
+      bridge_token: demo ? '演示模式已隐藏' : getOrCreateBridgeToken(),
       bridge_auto_archive_downloads: getSetting('bridge_auto_archive_downloads', 'true') === 'true',
-      bridge_archive_dir: getSetting('bridge_archive_dir', 'E:\\Administrator\\Documents'),
-      extension_dir: process.env.XTOOLS_EXTENSION_DIR
-        ? path.resolve(process.env.XTOOLS_EXTENSION_DIR)
-        : path.resolve(process.cwd(), 'extension'),
+      bridge_archive_dir: demo ? '演示模式已隐藏' : getSetting('bridge_archive_dir', 'E:\\Administrator\\Documents'),
+      extension_dir: demo
+        ? '演示模式已隐藏'
+        : process.env.XTOOLS_EXTENSION_DIR
+          ? path.resolve(process.env.XTOOLS_EXTENSION_DIR)
+          : path.resolve(process.cwd(), 'extension'),
+      demo_mode: demo,
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });

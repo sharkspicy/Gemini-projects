@@ -33,6 +33,7 @@ export default function App() {
   const [authChecking, setAuthChecking] = useState(true);
   const [authEnabled, setAuthEnabled] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
 
   const [activeTab, setActiveTab] = useState<TabKey>('dashboard');
   const [collapsed, setCollapsed] = useState(false);
@@ -47,6 +48,7 @@ export default function App() {
       const status = await api.getAuthStatus();
       setAuthEnabled(Boolean(status.auth_enabled));
       setAuthenticated(Boolean(status.authenticated));
+      setDemoMode(Boolean(status.demo_mode));
     } catch {
       setAuthEnabled(false);
       setAuthenticated(true);
@@ -265,8 +267,10 @@ export default function App() {
           <div className="p-3 border-t border-slate-100 text-xs text-slate-500 space-y-2">
             {!collapsed && (
               <div className="flex items-center gap-1.5 text-[11px] text-slate-500 px-1">
-                <Sparkles className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                <span className="truncate">纯本地存储 · 离线 OCR</span>
+                <Sparkles className={`w-3.5 h-3.5 shrink-0 ${demoMode ? 'text-emerald-600' : 'text-blue-500'}`} />
+                <span className="truncate">
+                  {demoMode ? '在线演示 · 只读保护' : '纯本地存储 · 离线 OCR'}
+                </span>
               </div>
             )}
             <button

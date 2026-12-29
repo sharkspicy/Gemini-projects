@@ -53,7 +53,7 @@ async function postSse(
 
 export const api = {
   // Auth
-  getAuthStatus: () => request<{ auth_enabled: boolean; authenticated: boolean }>('/api/auth/status'),
+  getAuthStatus: () => request<{ auth_enabled: boolean; authenticated: boolean; demo_mode?: boolean }>('/api/auth/status'),
   login: (password: string) =>
     request<{ ok: boolean; auth_enabled: boolean }>('/api/auth/login', {
       method: 'POST',

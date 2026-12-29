@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { getSetting, setSetting } from '../db.js';
+import { isDemoMode } from './demo.js';
 
 const COOKIE_NAME = 'xtools_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 天
@@ -19,6 +20,7 @@ function getConfiguredPassword(): string {
 }
 
 export function isAuthEnabled(): boolean {
+  if (isDemoMode()) return false;
   return getConfiguredPassword().length > 0;
 }
 
@@ -163,10 +165,12 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
 export const authRouter = Router();
 
 authRouter.get('/status', (req, res) => {
+  const demo = isDemoMode();
   const enabled = isAuthEnabled();
   res.json({
     auth_enabled: enabled,
     authenticated: enabled ? isRequestAuthenticated(req) : true,
+    demo_mode: demo,
   });
 });
 

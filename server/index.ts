@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { DATA_DIR, getDb, UPLOADS_DIR } from './db.js';
 import { authRouter, isAuthEnabled, requireAuth } from './middleware/auth.js';
+import { blockDemoWrites, isDemoMode } from './middleware/demo.js';
+import { seedDemoDataIfNeeded } from './demoSeed.js';
 import candidatesRouter from './routes/candidates.js';
 import jobsRouter from './routes/jobs.js';
 import dashboardRouter from './routes/dashboard.js';
@@ -71,16 +73,30 @@ app.use('/api', (_req, res, next) => {
   next();
 });
 
-// 健康检查（供 Docker HEALTHCHECK 与服务探活使用，不含敏感数据）
+// 健康检查（供 Docker/systemd 探活使用，不含敏感数据）
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', auth_enabled: isAuthEnabled(), time: new Date().toISOString() });
+  res.json({
+    status: 'ok',
+    auth_enabled: isAuthEnabled(),
+    demo_mode: isDemoMode(),
+    time: new Date().toISOString(),
+  });
 });
 
-// 单用户登录鉴权路由（当配置了 XTOOLS_AUTH_PASSWORD 时生效）
+// 单用户登录鉴权路由（当配置了 XTOOLS_AUTH_PASSWORD 且非演示模式时生效）
 app.use('/api/auth', authRouter);
 
-// 浏览器扩展桥接路由（使用独立 X-Bridge-Token 鉴权）
-app.use('/api/bridge', bridgeRouter);
+// 公开演示模式全局只读写保护（禁止增删改，保护演示库不被访客破坏）
+app.use('/api', blockDemoWrites);
+
+// 浏览器扩展桥接路由（演示模式下禁用，正常模式使用独立 X-Bridge-Token 鉴权）
+app.use('/api/bridge', (req, res, next) => {
+  if (isDemoMode()) {
+    res.status(403).json({ error: '公开演示模式已关闭浏览器扩展桥接接口', demo_readonly: true });
+    return;
+  }
+  next();
+}, bridgeRouter);
 
 // 静态托管上传的原始简历文件（受单用户登录鉴权保护，防止公网未授权下载）
 app.use(
@@ -131,6 +147,7 @@ if (distDir) {
 
 // 初始化数据库并启动
 getDb();
+await seedDemoDataIfNeeded();
 const pidFile = process.env.XTOOLS_WRITE_PID === '1' ? path.join(DATA_DIR, '.xtools.pid') : '';
 const onReady = () => {
   if (pidFile) {
@@ -140,9 +157,12 @@ const onReady = () => {
       // ignore pid write failure
     }
   }
-  console.log(
-    `✅ X-TOOLS 个人招聘工作站已启动: http://${HOST || '127.0.0.1'}:${PORT}${isAuthEnabled() ? ' (🔒 已启用登录密码保护)' : ''}`
-  );
+  const modeTag = isDemoMode()
+    ? ' (🎬 公开只读演示模式)'
+    : isAuthEnabled()
+      ? ' (🔒 已启用登录密码保护)'
+      : '';
+  console.log(`✅ X-TOOLS 个人招聘工作站已启动: http://${HOST || '127.0.0.1'}:${PORT}${modeTag}`);
 };
 if (HOST) {
   app.listen(PORT, HOST, onReady);
