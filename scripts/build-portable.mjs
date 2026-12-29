@@ -421,7 +421,13 @@ async function maybeCreateZip() {
     output.on('close', resolve);
     archive.on('error', reject);
     archive.pipe(output);
-    archive.directory(OUT_DIR, 'X-TOOLS-Portable');
+    // 安全隔离：压缩分发包绝不包含本机 data/ 中的数据库、简历原件或快照，仅写入空 data/ 目录
+    archive.directory(OUT_DIR, 'X-TOOLS-Portable', (entry) => {
+      const norm = String(entry.name || '').replace(/\\/g, '/');
+      if (norm === 'data' || norm.startsWith('data/')) return false;
+      return entry;
+    });
+    archive.append('', { name: 'X-TOOLS-Portable/data/' });
     archive.finalize();
   });
 
