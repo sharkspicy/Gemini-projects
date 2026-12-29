@@ -36,7 +36,7 @@ export default function App() {
   const [demoMode, setDemoMode] = useState(false);
 
   const [activeTab, setActiveTab] = useState<TabKey>('dashboard');
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
   const [pendingReviewCount, setPendingReviewCount] = useState<number>(0);
   const [totalCandidatesCount, setTotalCandidatesCount] = useState<number>(0);
   const [targetJobId, setTargetJobId] = useState<string>('');
