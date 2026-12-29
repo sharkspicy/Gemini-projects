@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "X-TOOLS × PCB人才网 招聘提效助手",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "纯本地、零爬虫请求的个人招聘提效插件：列表页无感查重、PCB大厂高亮、查看电话前1秒10维打分、下载简历自动归档入库 X-TOOLS。",
   "permissions": [
     "storage",
