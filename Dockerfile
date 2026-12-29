@@ -5,7 +5,7 @@ FROM node:24-bookworm-slim AS builder
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN ONNXRUNTIME_NODE_INSTALL=skip npm ci
 
 COPY index.html postcss.config.js tailwind.config.js tsconfig.json tsconfig.server.json vite.config.ts ./
 COPY src ./src

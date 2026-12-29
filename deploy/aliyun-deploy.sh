@@ -105,11 +105,11 @@ if [[ "${NEED_NODE}" == "true" ]]; then
   echo "✅ Node.js $(node -v) 安装完成"
 fi
 
-# 4. 使用国内 npmmirror 源安装依赖并编译前后端
+# 4. 使用国内 npmmirror 源安装依赖并编译前后端（跳过纯 CPU 服务器用不到的 NVIDIA CUDA12 GPU 扩展下载）
 echo ""
 echo "🔨 正在安装项目依赖并编译前后端（使用国内淘宝镜像源）..."
 npm config set registry https://registry.npmmirror.com
-npm ci --registry=https://registry.npmmirror.com
+ONNXRUNTIME_NODE_INSTALL=skip npm ci --registry=https://registry.npmmirror.com
 npm run build
 npm run build:server
 echo "✅ 前后端生产构建完成"
