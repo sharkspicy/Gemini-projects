@@ -10,6 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "build:server": "tsc -p tsconfig.server.json",
     "pack:portable": "npm run build && npm run build:server && node scripts/build-portable.mjs",
+    "pack:portable:zip": "npm run build && npm run build:server && node scripts/build-portable.mjs --zip",
     "start": "tsx server/index.ts"
   },
   "dependencies": {

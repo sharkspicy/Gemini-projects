@@ -195,6 +195,7 @@ title X-TOOLS Personal Recruiting Workstation (Portable)
 set "BASE_DIR=%~dp0"
 if "%BASE_DIR:~-1%"=="\\" set "BASE_DIR=%BASE_DIR:~0,-1%"
 
+set "HOST=127.0.0.1"
 set "PORT=3100"
 set "NODE_ENV=production"
 set "NODE_OPTIONS="
@@ -301,6 +302,7 @@ If IsHealthy(url & "/api/health") Then
 End If
 
 Set env = shell.Environment("Process")
+env("HOST") = "127.0.0.1"
 env("PORT") = port
 env("NODE_ENV") = "production"
 env("NODE_OPTIONS") = ""
@@ -361,11 +363,13 @@ endlocal
 ============================================================
 
 【核心特点】
-1. 零环境依赖：已内置官方签名 Node.js v24 运行时与离线中文 PaddleOCR 模型，
-   目标电脑无需安装 Node.js、Python 或任何编译工具，复制即可运行。
-2. 全功能完整：支持 PDF / Word / 图片离线 OCR 解析、10维岗位打分、
+1. 零环境依赖：已内置官方签名 Node.js v24 运行时、微软 VC++ 运行库 DLL
+   与离线中文 PaddleOCR 模型；任意 64 位 Windows 10 (1809+) / Windows 11
+   电脑无需安装 Node.js、Python 或 VC++ 运行库，也不需要管理员权限，解压即用。
+2. 免防火墙弹窗：默认仅绑定本机 127.0.0.1，不会触发 Windows 防火墙权限提示。
+3. 全功能完整：支持 PDF / Word / 图片离线 OCR 解析、10维岗位打分、
    自定义招聘看板、本地简历库、Excel 批量导入导出、快照回滚与多设备同步。
-3. 数据独立安全：所有简历、数据库和自动备份均保存在本目录的 data 文件夹中。
+4. 数据独立安全：所有简历、数据库和自动备份均保存在本目录的 data 文件夹中。
 
 【使用步骤】
 1. 将整个 X-TOOLS-Portable 文件夹复制到公司电脑任意位置（如 D:\\X-TOOLS-Portable）。
@@ -486,10 +490,38 @@ async function main() {
   console.log(`📦 复制 ${pkgKeys.length} 个后端生产依赖包（同步剔除非 Win-x64 原生二进制）...`);
   const copiedCount = copyBackendNodeModules(pkgKeys);
 
-  // 6. 复制可选浏览器扩展目录（如果存在）
+  // 5.5 内嵌微软 VC++ 2015-2022 运行库 DLL（确保纯净 Win10/11 裸机运行离线 OCR 不缺 DLL）
+  const sys32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+  const msvcDlls = [
+    'msvcp140.dll',
+    'msvcp140_1.dll',
+    'msvcp140_atomic_wait.dll',
+    'vcruntime140.dll',
+    'vcruntime140_1.dll',
+  ];
+  const ortWinDir = path.join(APP_DIR, 'node_modules', 'onnxruntime-node', 'bin', 'napi-v6', 'win32', 'x64');
+  let bundledDlls = 0;
+  for (const dll of msvcDlls) {
+    const srcDll = path.join(sys32, dll);
+    if (fs.existsSync(srcDll)) {
+      fs.copyFileSync(srcDll, path.join(RUNTIME_DIR, dll));
+      if (fs.existsSync(ortWinDir)) {
+        fs.copyFileSync(srcDll, path.join(ortWinDir, dll));
+      }
+      bundledDlls += 1;
+    }
+  }
+  console.log(`📦 内嵌微软 VC++ 运行库 DLL (${bundledDlls}/${msvcDlls.length} 个) -> runtime/ 与 onnxruntime-node/`);
+
+  // 6. 复制可选浏览器扩展目录与 Word 使用说明书（如果存在）
   if (fs.existsSync(EXT_SRC_DIR)) {
     console.log('📦 复制配套浏览器扩展 -> extension/');
     fs.cpSync(EXT_SRC_DIR, EXT_OUT_DIR, { recursive: true });
+  }
+  const manualSrc = path.join(ROOT, 'X-TOOLS个人招聘工作站使用说明.docx');
+  if (fs.existsSync(manualSrc)) {
+    console.log('📦 复制 Word 使用说明书 -> X-TOOLS个人招聘工作站使用说明.docx');
+    fs.copyFileSync(manualSrc, path.join(OUT_DIR, 'X-TOOLS个人招聘工作站使用说明.docx'));
   }
 
   // 7. 生成启动器与说明文档
