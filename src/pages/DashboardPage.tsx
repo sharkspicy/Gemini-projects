@@ -517,9 +517,9 @@ export const DashboardPage: React.FC<Props> = ({
                 onChartClick={(params) => params?.name && toggleFilter('department', params.name)}
                 option={{
                   tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-                  legend: { bottom: 0, textStyle: { fontSize: 11 } },
-                  grid: { top: 18, left: 36, right: 16, bottom: 36 },
-                  xAxis: { type: 'category', data: deptStats.map((d: any) => d.department), axisLabel: { fontSize: 11, color: '#475569' } },
+                  legend: { top: 0, type: 'scroll', textStyle: { fontSize: 11 } },
+                  grid: { top: 34, left: 10, right: 12, bottom: 8, containLabel: true },
+                  xAxis: { type: 'category', data: deptStats.map((d: any) => d.department), axisLabel: { fontSize: 11, color: '#475569', hideOverlap: true } },
                   yAxis: { type: 'value', splitLine: { lineStyle: { color: '#f1f5f9' } } },
                   series: [
                     { name: '初试', type: 'bar', stack: 'total', barMaxWidth: 34, data: deptStats.map((d: any) => ({ value: d.初试, itemStyle: { color: '#60a5fa', opacity: filters.department && filters.department !== d.department ? 0.25 : 1 } })) },
@@ -614,9 +614,9 @@ export const DashboardPage: React.FC<Props> = ({
                     onChartClick={(p) => p?.name && toggleFilter('source', p.name)}
                     option={{
                       tooltip: { trigger: 'axis' },
-                      legend: { bottom: 0, textStyle: { fontSize: 11 } },
-                      grid: { top: 18, left: 36, right: 38, bottom: 32 },
-                      xAxis: { type: 'category', data: channelRoi.map((c: any) => c.source), axisLabel: { fontSize: 11 } },
+                      legend: { top: 0, type: 'scroll', textStyle: { fontSize: 11 } },
+                      grid: { top: 34, left: 10, right: 12, bottom: 8, containLabel: true },
+                      xAxis: { type: 'category', data: channelRoi.map((c: any) => c.source), axisLabel: { fontSize: 11, hideOverlap: true } },
                       yAxis: [
                         { type: 'value', name: '人数', nameTextStyle: { fontSize: 10 }, splitLine: { lineStyle: { color: '#f1f5f9' } } },
                         { type: 'value', name: '占比/均分', max: 100, nameTextStyle: { fontSize: 10 }, splitLine: { show: false } },
@@ -646,9 +646,9 @@ export const DashboardPage: React.FC<Props> = ({
                   height={Math.max(165, ch - 55)}
                   option={{
                     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-                    legend: { bottom: 0, textStyle: { fontSize: 11 } },
-                    grid: { top: 18, left: 40, right: 20, bottom: 32 },
-                    xAxis: { type: 'category', data: salaryBenchmark.map((s: any) => s.jobTitle.slice(0, 8)), axisLabel: { fontSize: 11 } },
+                    legend: { top: 0, type: 'scroll', textStyle: { fontSize: 11 } },
+                    grid: { top: 34, left: 10, right: 12, bottom: 8, containLabel: true },
+                    xAxis: { type: 'category', data: salaryBenchmark.map((s: any) => s.jobTitle.slice(0, 8)), axisLabel: { fontSize: 11, hideOverlap: true } },
                     yAxis: { type: 'value', name: '月薪(K)', nameTextStyle: { fontSize: 10 }, splitLine: { lineStyle: { color: '#f1f5f9' } } },
                     series: [
                       { name: '岗位预算上限(K)', type: 'bar', barMaxWidth: 22, itemStyle: { color: '#94a3b8', borderRadius: [4, 4, 0, 0] }, data: salaryBenchmark.map((s: any) => s.budgetMax) },
@@ -1333,8 +1333,8 @@ const KpiCard: React.FC<{
       <div className="p-1.5 rounded-lg bg-slate-100/80 group-hover:bg-white transition">{icon}</div>
     </div>
     <div className="text-2xl font-bold text-slate-900 mt-2 tabular-nums tracking-tight">{value}</div>
-    <div className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-      <span className="truncate">{sub}</span>
+    <div className="text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-1">
+      <span className="leading-snug">{sub}</span>
       <ArrowUpRight className="w-3 h-3 text-slate-400 opacity-0 group-hover:opacity-100 transition shrink-0" />
     </div>
   </button>

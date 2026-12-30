@@ -94,6 +94,8 @@ interface Props {
   onOpenRecommend: (app: any) => void;
 }
 
+const KNOWN_KANBAN_STAGES = new Set(KANBAN_COLUMNS.flatMap((c) => c.stages));
+
 export const JobKanbanBoard: React.FC<Props> = ({
   applications,
   onStageChange,
@@ -113,7 +115,11 @@ export const JobKanbanBoard: React.FC<Props> = ({
 
       <div className="flex gap-3 overflow-x-auto pb-4 items-start">
         {KANBAN_COLUMNS.map((col) => {
-          const cards = applications.filter((a) => col.stages.includes(a.stage));
+          const cards = applications.filter(
+            (a) =>
+              col.stages.includes(a.stage) ||
+              (col.id === 'exit' && !KNOWN_KANBAN_STAGES.has(a.stage))
+          );
           const isOver = overColId === col.id;
           return (
             <div

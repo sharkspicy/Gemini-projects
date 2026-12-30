@@ -7,11 +7,6 @@ export function isDemoMode(): boolean {
 
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-// 允许在演示模式下触发的纯计算/无写库预览接口
-const DEMO_SAFE_POST_PATTERNS = [
-  /^\/jobs\/[^/]+\/recommendation$/,
-];
-
 export function blockDemoWrites(req: Request, res: Response, next: NextFunction): void {
   if (!isDemoMode()) {
     next();
@@ -20,21 +15,17 @@ export function blockDemoWrites(req: Request, res: Response, next: NextFunction)
 
   if (READ_METHODS.has(req.method.toUpperCase())) {
     // 禁止在公开演示模式下导出同步 zip 或暴露本地快照下载
-    if (req.path === '/settings/export-sync' || req.path.startsWith('/settings/snapshots')) {
+    if (
+      req.path === '/settings/sync/export' ||
+      req.path === '/settings/export-sync' ||
+      req.path.startsWith('/settings/snapshots')
+    ) {
       res.status(403).json({
         error: '公开演示模式已关闭数据导出与快照操作',
         demo_readonly: true,
       });
       return;
     }
-    next();
-    return;
-  }
-
-  if (
-    req.method.toUpperCase() === 'POST' &&
-    DEMO_SAFE_POST_PATTERNS.some((re) => re.test(req.path))
-  ) {
     next();
     return;
   }

@@ -185,7 +185,13 @@ export default function App() {
           } bg-white border-r border-slate-200/90 flex flex-col shrink-0 transition-all duration-200 shadow-[1px_0_4px_rgba(15,23,42,0.03)]`}
         >
           {/* Logo 与折叠按钮 */}
-          <div className="px-3.5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+          <div
+            className={`border-b border-slate-100 flex ${
+              collapsed
+                ? 'flex-col items-center gap-2 py-3 px-2'
+                : 'px-3.5 py-4 items-center justify-between gap-2'
+            }`}
+          >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center font-bold text-white shadow-sm shrink-0">
                 X

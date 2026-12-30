@@ -95,7 +95,13 @@ export async function seedDemoDataIfNeeded(): Promise<void> {
 
   const db = getDb();
   const existingCand = (db.prepare('SELECT COUNT(*) as c FROM candidates').get() as { c: number }).c;
-  if (existingCand > 0) return;
+  if (existingCand > 0) {
+    // 兼容早期演示库已写入的非标准阶段值，确保 8 列拖拽看板完整展示全部候选人
+    db.prepare("UPDATE applications SET stage = '人才库储备' WHERE stage = '储备'").run();
+    db.prepare("UPDATE applications SET stage = '面试淘汰' WHERE stage = '面试未通过'").run();
+    db.prepare("UPDATE applications SET stage = '拒Offer' WHERE stage = '候选人放弃'").run();
+    return;
+  }
 
   console.log('🎬 检测到公开演示模式 (XTOOLS_DEMO_MODE=1)，正在初始化虚构脱敏 PCB 演示数据...');
 
@@ -488,7 +494,7 @@ export async function seedDemoDataIfNeeded(): Promise<void> {
     { candIdx: 1, jobIdx: 1, stage: '终试/谈薪', interviewOffset: -1, followupOffset: 0, note: '华工硕士，技术终面通过，核对薪资方案' },
     { candIdx: 13, jobIdx: 1, stage: '已邀约', interviewOffset: 2, followupOffset: 1, note: '深南电路SI研发，约后天一面' },
     { candIdx: 5, jobIdx: 1, stage: '初筛淘汰', lossReason: '学历/证书不符红线', note: '非全日制本科，未通过研发岗红线' },
-    { candIdx: 0, jobIdx: 1, stage: '储备', note: '一人多岗关联评估：偏向制程压合，留作备选' },
+    { candIdx: 0, jobIdx: 1, stage: '人才库储备', note: '一人多岗关联评估：偏向制程压合，留作备选' },
     // 设备维护主管/经理
     { candIdx: 2, jobIdx: 2, stage: '待入职', interviewOffset: -8, followupOffset: 1, note: '胜宏+健鼎背景、持低压电工证，下周一报到' },
     { candIdx: 10, jobIdx: 2, stage: '初试', interviewOffset: 0, followupOffset: 0, note: '东山精密设备主管，今日下午初试' },
@@ -496,8 +502,8 @@ export async function seedDemoDataIfNeeded(): Promise<void> {
     // 品质经理
     { candIdx: 3, jobIdx: 3, stage: '复试', interviewOffset: 1, followupOffset: 0, note: '鹏鼎PQE副经理，明日总经理复试' },
     { candIdx: 12, jobIdx: 3, stage: '已推业务', followupOffset: 1, note: '健鼎品质经理，履历扎实，待业务反馈' },
-    { candIdx: 9, jobIdx: 3, stage: '面试未通过', lossReason: '管理经验不足', interviewOffset: -6, note: '汽车板PQE能力强，但经理级带队深度略欠' },
-    { candIdx: 4, jobIdx: 3, stage: '候选人放弃', lossReason: '薪资不符', interviewOffset: -9, note: '期望高于品质专员档位' },
+    { candIdx: 9, jobIdx: 3, stage: '面试淘汰', lossReason: '管理经验不足', interviewOffset: -6, note: '汽车板PQE能力强，但经理级带队深度略欠' },
+    { candIdx: 4, jobIdx: 3, stage: '拒Offer', lossReason: '薪资不符', interviewOffset: -9, note: '期望高于品质专员档位' },
   ];
 
   const appStmt = db.prepare(`
